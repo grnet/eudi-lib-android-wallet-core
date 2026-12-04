@@ -1,0 +1,206 @@
+{
+  "formatVersion": "1.1",
+  "component": {
+    "group": "eu.europa.ec.eudi",
+    "module": "eudi-lib-android-iso18013-data-transfer",
+    "version": "0.33.0-grnet.1",
+    "attributes": {
+      "org.gradle.status": "release"
+    }
+  },
+  "createdBy": {
+    "gradle": {
+      "version": "9.5.0"
+    }
+  },
+  "variants": [
+    {
+      "name": "releaseVariantMavenApiPublication",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.libraryelements": "aar",
+        "org.gradle.usage": "java-api"
+      },
+      "dependencies": [
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.4.20"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "eudi-lib-android-iso18013-data-transfer-0.33.0-grnet.1.aar",
+          "url": "eudi-lib-android-iso18013-data-transfer-0.33.0-grnet.1.aar",
+          "size": 198962,
+          "sha512": "d4c53585e80ce1f131ec62ff3dd28898998aa76064d60caad35da20c83150dc2e8b2051c08ada6219aba13acb1ceb6e6a973dc2ca942c8a79ff7ce5652ae8b20",
+          "sha256": "7492e7aefb946d341c0d7b6176b44f4f95f12f83ad12e9d264d75c9ca61a5505",
+          "sha1": "7aa6111da419dbdae27d2f4c5ceca501b6306d14",
+          "md5": "be7baaeab16dc803dba1af2369d5f307"
+        }
+      ]
+    },
+    {
+      "name": "releaseVariantMavenRuntimePublication",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.libraryelements": "aar",
+        "org.gradle.usage": "java-runtime"
+      },
+      "dependencies": [
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-parcelize-runtime",
+          "version": {
+            "requires": "2.4.20"
+          }
+        },
+        {
+          "group": "eu.europa.ec.eudi",
+          "module": "eudi-lib-android-wallet-document-manager",
+          "version": {
+            "requires": "0.33.0-grnet.1"
+          }
+        },
+        {
+          "group": "androidx.appcompat",
+          "module": "appcompat",
+          "version": {
+            "requires": "1.7.1"
+          }
+        },
+        {
+          "group": "org.multipaz",
+          "module": "multipaz-android",
+          "version": {
+            "requires": "0.101.0"
+          },
+          "excludes": [
+            {
+              "group": "org.bouncycastle",
+              "module": "*"
+            },
+            {
+              "group": "io.ktor",
+              "module": "*"
+            }
+          ]
+        },
+        {
+          "group": "org.multipaz",
+          "module": "multipaz-android-legacy",
+          "version": {
+            "requires": "0.101.0"
+          },
+          "excludes": [
+            {
+              "group": "org.bouncycastle",
+              "module": "*"
+            },
+            {
+              "group": "io.ktor",
+              "module": "*"
+            }
+          ]
+        },
+        {
+          "group": "org.jetbrains.kotlinx",
+          "module": "kotlinx-io-core",
+          "version": {
+            "requires": "0.7.0"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlinx",
+          "module": "kotlinx-io-bytestring",
+          "version": {
+            "requires": "0.7.0"
+          }
+        },
+        {
+          "group": "com.google.zxing",
+          "module": "core",
+          "version": {
+            "requires": "3.5.3"
+          }
+        },
+        {
+          "group": "org.bouncycastle",
+          "module": "bcprov-jdk18on",
+          "version": {
+            "requires": "1.86"
+          }
+        },
+        {
+          "group": "org.bouncycastle",
+          "module": "bcpkix-jdk18on",
+          "version": {
+            "requires": "1.86"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.4.20"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "eudi-lib-android-iso18013-data-transfer-0.33.0-grnet.1.aar",
+          "url": "eudi-lib-android-iso18013-data-transfer-0.33.0-grnet.1.aar",
+          "size": 198962,
+          "sha512": "d4c53585e80ce1f131ec62ff3dd28898998aa76064d60caad35da20c83150dc2e8b2051c08ada6219aba13acb1ceb6e6a973dc2ca942c8a79ff7ce5652ae8b20",
+          "sha256": "7492e7aefb946d341c0d7b6176b44f4f95f12f83ad12e9d264d75c9ca61a5505",
+          "sha1": "7aa6111da419dbdae27d2f4c5ceca501b6306d14",
+          "md5": "be7baaeab16dc803dba1af2369d5f307"
+        }
+      ]
+    },
+    {
+      "name": "releaseVariantMavenSourcePublication",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.usage": "java-runtime"
+      },
+      "files": [
+        {
+          "name": "eudi-lib-android-iso18013-data-transfer-0.33.0-grnet.1-sources.jar",
+          "url": "eudi-lib-android-iso18013-data-transfer-0.33.0-grnet.1-sources.jar",
+          "size": 69537,
+          "sha512": "d0af6d4788b153aaa6f5d7a118b8cfc0a4bbe8aa857fa618805e8197d8438576bbceaec434461926b54d4a815c171f14e4e60b2c1a103a42ef8bc525eb3bd0ea",
+          "sha256": "ff009dee46b5495f610184add2b60a739cca19e366673241b4ffa14dd7ae1f0f",
+          "sha1": "fa41af276f76232ed7fa08ee11555129acbda483",
+          "md5": "81ddf1c272b36e93aa20be1b8ac81c36"
+        }
+      ]
+    },
+    {
+      "name": "releaseVariantMavenJavaDocPublication",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "javadoc",
+        "org.gradle.usage": "java-runtime"
+      },
+      "files": [
+        {
+          "name": "eudi-lib-android-iso18013-data-transfer-0.33.0-grnet.1-javadoc.jar",
+          "url": "eudi-lib-android-iso18013-data-transfer-0.33.0-grnet.1-javadoc.jar",
+          "size": 1197640,
+          "sha512": "acef70c5a82660524d1ce7e6ceaf117002e0014b0336d920ced3f4b49ab87f836b412e040e1f227565e8adef09406234e48e515d05f991f5e2a9dfe730be0d5e",
+          "sha256": "657c3579d5a4971e54ea7b73ef92e55cd572b8147af7bbea8c5e3b26d4daf2e9",
+          "sha1": "eb0d756ed96a4eaec65a596a0fc7392847378a91",
+          "md5": "eb066a0c15333a5bca4e376fc6ef2eca"
+        }
+      ]
+    }
+  ]
+}
