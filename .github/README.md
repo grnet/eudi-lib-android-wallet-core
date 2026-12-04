@@ -15,7 +15,7 @@ Upstream's own README is [at the root](../README.md).
 
 ## What differs from upstream
 
-`grnet` is upstream `v0.32.0` (from `0.32.0-grnet.1`; `v0.31.1` and `v0.31.0` before) with
+`grnet` is upstream `v0.33.0` (from `0.33.0-grnet.1`; `v0.32.0`, `v0.31.1` and `v0.31.0` before) with
 its own version number, a release workflow, and these changes, each listed
 with the release that brought it:
 
@@ -40,7 +40,7 @@ with the release that brought it:
   `rb-sca-card-dpc` §2.9 and §4.1, has the issuer deliver each card's display
   meta-data, unsigned, in the `display` array of the credential response:
   `alias`, `last_four`, `card_art`, the issuer and the network branding.
-  - GRNET's OpenID4VCI library (`0.16.0-grnet.1` from `0.32.0-grnet.1`) passes that array through
+  - GRNET's OpenID4VCI library (`0.16.1-grnet.1` from `0.33.0-grnet.1`) passes that array through
     (upstream drops it, as OpenID4VCI 1.0 does not define it).
   - `ProcessResponse` stores it with the document before storing the document,
     as `IssuerMetadata.credentialDisplay`, through the new
@@ -109,7 +109,7 @@ candidate here (on `v0.29.0-grnet`), is in upstream from `v0.31.0`.
 
 ## Versions
 
-Versions look like `<upstream version>-grnet.<N>`, e.g. `0.30.2-grnet.1`: the
+Versions look like `<upstream version>-grnet.<N>`, e.g. `0.33.0-grnet.1`: the
 upstream release the build is based on, then GRNET's release counter on that
 base. A published version is never replaced, so every change, however small,
 gets a new `N`. After a rebase onto a new upstream release, `N` starts again
@@ -132,8 +132,8 @@ keys are upstream's.
 
 To release, set `VERSION_NAME`, commit, and push a matching tag:
 
-    git tag v0.30.2-grnet.1
-    git push origin v0.30.2-grnet.1
+    git tag v0.33.0-grnet.1
+    git push origin v0.33.0-grnet.1
 
 `.github/workflows/grnet-release.yml` checks that the tag matches
 `VERSION_NAME`, refuses a version that is already published, builds, and adds
@@ -149,6 +149,10 @@ To rehearse a release locally, into a directory of your choice:
         -PRELEASE_SIGNING_ENABLED=false -PsignAllPublications=false \
         --no-configuration-cache
 
+The unit tests need Java 21: Robolectric's Android SDK 36 sandbox does not start
+on 17, and the test classes that use it fail to load. Run them with
+`./gradlew :wallet-core:testDebugUnitTest` on a 21 JDK, as CI does.
+
 ## Using a release
 
 The app takes `*-grnet.N` versions of these artifacts from this repository
@@ -157,8 +161,8 @@ version catalog pins the version. To build the app against a local rehearsal,
 pass `-PgrnetMavenUrl=file:///tmp/grnet-maven`.
 
 From `0.31.0-grnet.3` this library depends on GRNET's release of the OpenID4VCI
-library, `eu.europa.ec.eudi:eudi-lib-jvm-openid4vci-kt:0.16.0-grnet.1` (`0.14.1-grnet.1`
-until `0.31.1-grnet.1`), from
+library, `eu.europa.ec.eudi:eudi-lib-jvm-openid4vci-kt:0.16.1-grnet.1` (`0.16.0-grnet.1`
+from `0.32.0-grnet.1`, `0.14.1-grnet.1` until `0.31.1-grnet.1`), from
 [grnet/eudi-lib-jvm-openid4vci-kt](https://github.com/grnet/eudi-lib-jvm-openid4vci-kt)'s
 own Maven repository, `https://grnet.github.io/eudi-lib-jvm-openid4vci-kt/maven/`.
 This build and the app both take `*-grnet.N` versions of it from there only;
