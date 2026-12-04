@@ -47,6 +47,8 @@ import org.multipaz.crypto.EcCurve
 import org.multipaz.crypto.EcPublicKey
 import org.multipaz.crypto.SignatureVerificationException
 import org.multipaz.document.AbstractDocumentMetadata
+import org.multipaz.securearea.BatchCreateKeyResult
+import org.multipaz.securearea.CreateKeySettings
 import org.multipaz.securearea.SecureArea
 import org.multipaz.securearea.SecureAreaRepository
 import org.multipaz.securearea.software.SoftwareCreateKeySettings
@@ -253,13 +255,41 @@ class DocumentManagerImplTest {
         }
     }
 
+    @Test
+    fun `should return failure result when the vct of the sd-jwt vc does not match the document`() {
+        val unsignedDocument = createSdJwtVcDocument()
+
+        val storeDocumentResult = documentManager.storeIssuedDocument(
+            unsignedDocument,
+            sdJwtVcCredentials(unsignedDocument, signingKey = issuerPrivateKey, vct = "urn:eudi:pid:2"),
+        )
+
+        assertTrue(storeDocumentResult.isFailure)
+        assertContains(storeDocumentResult.exceptionOrNull()?.message.orEmpty(), "vct in SD-JWT VC")
+    }
+
+    @Test
+    fun `should return failure result when the sd-jwt vc has no vct`() {
+        val unsignedDocument = createSdJwtVcDocument()
+
+        val storeDocumentResult = documentManager.storeIssuedDocument(
+            unsignedDocument,
+            sdJwtVcCredentials(unsignedDocument, signingKey = issuerPrivateKey, vct = null),
+        )
+
+        assertTrue(storeDocumentResult.isFailure)
+        assertContains(storeDocumentResult.exceptionOrNull()?.message.orEmpty(), "vct in SD-JWT VC")
+    }
+
     /**
-     * Builds issuer-provided SD-JWT VCs bound to the keys of [unsignedDocument], signed with
-     * [signingKey] and carrying the sample issuer certificate in their x5c header.
+     * Builds issuer-provided SD-JWT VCs of type [vct], or without `vct` when null, bound to the
+     * keys of [unsignedDocument], signed with [signingKey] and carrying the sample issuer
+     * certificate in their x5c header.
      */
     private fun sdJwtVcCredentials(
         unsignedDocument: UnsignedDocument,
         signingKey: PrivateKey,
+        vct: String? = SD_JWT_VCT,
     ): List<IssuerProvidedCredential> = runBlocking {
         unsignedDocument.getPoPSigners().map { signer ->
             val keyInfo = signer.getKeyInfo()
@@ -269,7 +299,7 @@ class DocumentManagerImplTest {
                 .build()
             val claims = JWTClaimsSet.Builder()
                 .issuer("https://issuer.example")
-                .claim("vct", SD_JWT_VCT)
+                .apply { if (vct != null) claim("vct", vct) }
                 .claim("cnf", mapOf("jwk" to JWK.parse(keyInfo.publicKey.toJwk().toString()).toJSONObject()))
                 .build()
             val jwt = SignedJWT(header, claims).apply { sign(ECDSASigner(signingKey as ECPrivateKey)) }
@@ -546,6 +576,43 @@ class DocumentManagerImplTest {
         assertIs<IllegalArgumentException>(result.exceptionOrNull())
         val stored = assertNotNull(managerOver("owner", sharedStorage).getDocumentById(document.id))
         assertFalse(stored is DeferredDocument)
+    }
+
+    @Test
+    fun `should delete the document when creating its keys fails`() {
+        for (format in listOf(MsoMdocFormat(docType = PID_DOC_TYPE), SdJwtVcFormat(vct = SD_JWT_VCT))) {
+            val failingSecureArea = FailingSecureArea(runBlocking { SoftwareSecureArea.create(EphemeralStorage()) })
+            val manager = DocumentManagerImpl(
+                identifier = "document_manager",
+                storage = EphemeralStorage(),
+                secureAreaRepository = runBlocking {
+                    SecureAreaRepository.Builder().apply { add(failingSecureArea) }.build()
+                },
+            )
+
+            val result = manager.createDocument(
+                format = format,
+                createSettings = CreateDocumentSettings(
+                    secureAreaIdentifier = failingSecureArea.identifier,
+                    createKeySettings = SoftwareCreateKeySettings.Builder().build(),
+                ),
+            )
+
+            assertEquals(FailingSecureArea.FAILURE_MESSAGE, result.exceptionOrNull()?.message)
+            assertTrue(runBlocking { manager.documentStore.listDocumentIds() }.isEmpty())
+        }
+    }
+
+    /** A [SecureArea] whose [batchCreateKey] fails. */
+    private class FailingSecureArea(delegate: SecureArea) : SecureArea by delegate {
+        override suspend fun batchCreateKey(
+            numKeys: Int,
+            createKeySettings: CreateKeySettings,
+        ): BatchCreateKeyResult = error(FAILURE_MESSAGE)
+
+        companion object {
+            const val FAILURE_MESSAGE = "Key creation failed"
+        }
     }
 
     private fun managerOver(identifier: String, storage: Storage) = DocumentManagerImpl(

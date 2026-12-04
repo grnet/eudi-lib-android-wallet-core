@@ -101,8 +101,8 @@ import kotlin.time.Duration.Companion.minutes
  *             EncryptionAlgorithm.ECDH_ES
  *         )
  *         withEncryptionMethods(
- *             EncryptionMethod.A128CBC_HS256,
- *             EncryptionMethod.A256GCM
+ *             EncryptionMethod.A256GCM,
+ *             EncryptionMethod.A128GCM
  *         )
  *         withClientIdSchemes(
  *             ClientIdScheme.X509SanDns
@@ -531,12 +531,13 @@ class EudiWalletConfig {
      * device responses.
      *
      * The available policies are:
-     * - [ReaderAuthPolicy.DoNotEnforce]: Reader authentication is evaluated but never blocks
-     *   document disclosure. This was the default behavior before version 0.27.0.
-     * - [ReaderAuthPolicy.EnforceIfPresent]: Documents are excluded from the response when
-     *   reader authentication is present but fails verification (default).
-     * - [ReaderAuthPolicy.AlwaysRequire]: Documents are excluded unless reader authentication
-     *   is present and verified.
+     * - [ReaderAuthPolicy.DoNotEnforce]: Reader trust is evaluated when a trust source is
+     *   configured, but never blocks document disclosure. This was the default behavior before
+     *   version 0.27.0.
+     * - [ReaderAuthPolicy.EnforceIfPresent]: The request is rejected when reader authentication
+     *   is present but not trusted (default).
+     * - [ReaderAuthPolicy.AlwaysRequire]: The request is rejected unless reader authentication
+     *   is present and trusted.
      *
      * The default is [ReaderAuthPolicy.EnforceIfPresent].
      *
@@ -784,7 +785,8 @@ class EudiWalletConfig {
      * when signed metadata is required ([configureIssuerTrust], whose default is
      * `requireSignedMetadata()`); otherwise it is skipped. When it runs, the OpenID4VCI library stops
      * the issuance if the issuer metadata carries no registration certificate, more than one, or one
-     * that is not a string; any other evaluation outcome is reported without stopping the issuance.
+     * that is not a string. The issuance also stops when the certificate fails validation or the
+     * offered attestations are outside its registered scope; nothing is then requested from the issuer.
      *
      * With the policy enabled and signed metadata required, trust for the registration certificate
      * signer must be configured ([configureIssuerRegistrationTrust] or [configureEtsiTrust]); otherwise

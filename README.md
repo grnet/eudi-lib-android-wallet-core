@@ -185,7 +185,7 @@ file.
 
 ```groovy
 dependencies {
-    implementation "eu.europa.ec.eudi:eudi-lib-android-wallet-core:0.32.0"
+    implementation "eu.europa.ec.eudi:eudi-lib-android-wallet-core:0.33.0"
     // required when using the built-in AndroidKeystoreSecureArea implementation provided by the library
     // for user authentication with biometrics
     implementation "androidx.biometric:biometric-ktx:1.2.0-alpha05"
@@ -206,10 +206,10 @@ Use this checklist before releasing a wallet that uses the library.
 | Area | Required outcome |
 |---|---|
 | Trusted lists | `configureEtsiTrust` uses the production lists of trusted entities (LoTE) for each check: the PID and attestation provider lists for issuer trust, `wrpacProviders` for reader authentication and signed issuer metadata, `wrprcProviders` for registration certificates. The list signers are trusted with `loteSignerTrustAnchors()` or `jwtSignatureVerifier()`; `relaxCertificateProfiles()` and `pkixRevocationPolicy(PkixRevocationPolicy.Disabled)` (or the deprecated `relaxPkixRevocation()`) are not used. See [Centralized Trust Configuration](#centralized-trust-configuration-configureetsitrust). |
-| Issuer trust | Every credential type that the wallet accepts is classified (with `ENFORCE`, types that are not classified are rejected), and issuance managers are created with `wallet.createOpenId4VciManager()`. The signed issuer metadata policy is `RequireSigned` (the default); with `preferSignedMetadata()` or `ignoreSignedMetadata()`, the issuer's registration certificate is not validated. See [Issuer Trust Verification](#issuer-trust-verification), [Creating an OpenId4VciManager](#creating-an-openid4vcimanager) and [Signed Issuer Metadata Verification](#signed-issuer-metadata-verification). |
+| Issuer trust | Every credential type that the wallet accepts is classified (with `ENFORCE`, types that are not classified are rejected), and issuance managers are created with `wallet.createOpenId4VciManager()`. The signed issuer metadata policy is `RequireSigned` (the default), and none of the settings in the table under [Issuer Trust Verification](#issuer-trust-verification) is used: with them, the wallet instance attestation and key attestations can be sent to an issuer without first verifying it or validating its registration certificate. See [Issuer Trust Verification](#issuer-trust-verification), [Creating an OpenId4VciManager](#creating-an-openid4vcimanager) and [Signed Issuer Metadata Verification](#signed-issuer-metadata-verification). |
 | DPoP | `DPopConfig.Disabled` is not used, and the authorization servers that the wallet uses support DPoP. DPoP is used only when the authorization server advertises it; otherwise the access token is issued without DPoP. See [DPoP Support](#dpop-support). |
 | Revocation status | `resolveStatus` is called wherever the status of a document is needed; the wallet does not check revocation on its own. The signature of a status list token is always verified; whether its signer is trusted is checked only when `configureDocumentStatusResolver { }` (the block form) is used, with `configureEtsiTrust` or with a trust source in `configureTrust`. See [Resolving document status](#resolving-document-status) and [Revocation Status Trust Verification](#revocation-status-trust-verification). |
-| Registration certificates | Trust for registration certificates comes from `configureEtsiTrust`, or from `configureWrpRegistrationTrust` and `configureIssuerRegistrationTrust`; without it, building the wallet fails while the registration policies are `Enabled` (the default). The result (`wrpRegistration`, `issuerRegistration`) is shown to the user, who is asked for approval when `requiresExplicitApproval` is true. The result does not block the interaction, with one exception: when the issuer's registration certificate is validated, issuance stops if the signed issuer metadata carries no registration certificate or more than one. See [REGISTRATION_CERTIFICATE.md](REGISTRATION_CERTIFICATE.md). |
+| Registration certificates | Trust for registration certificates comes from `configureEtsiTrust`, or from `configureWrpRegistrationTrust` and `configureIssuerRegistrationTrust`; without it, building the wallet fails while the registration policies are `Enabled` (the default). The result (`wrpRegistration`, `issuerRegistration`) is shown to the user, who is asked for approval when `requiresExplicitApproval` is true. The result does not block the interaction, with one exception: when the issuer's registration certificate is validated, issuance stops if the signed issuer metadata does not carry exactly one registration certificate, if the certificate fails validation, or if the offered attestations are outside its registered scope. See [REGISTRATION_CERTIFICATE.md](REGISTRATION_CERTIFICATE.md). |
 | Document keys | Building the wallet fails with `KeyProtectionUnsupportedException` on a device without a screen lock while user authentication is `Required` (the default), and the app handles it. A policy other than `Required` is chosen deliberately; the protections that apply are in `wallet.keyProtectionState`. See [Document Key Protection](#document-key-protection). |
 | Dependencies | `etsi-119602-consultation` is declared in the app when `configureEtsiTrust` is used (wallet-core does not add it), and `registry-provider-play-services` when the Digital Credential API is enabled. See [Dependencies](#dependencies). |
 
@@ -320,6 +320,8 @@ val config = EudiWalletConfig()
         // encrypted response modes (`direct_post.jwt` for OpenID4VP, `dc_api.jwt` for DC-API). 
         // Override via withEncryptionPolicy(...) if a different profile is needed.
         withEncryptionPolicy(EncryptionPolicy.HAIP)
+        // Response encryption — defaults to ECDH-ES with A256GCM, then A128GCM (in order of preference).
+        // Override via withEncryptionAlgorithms(...) / withEncryptionMethods(...) if a verifier needs other values.
         
     }
     // configure document status resolver with 5 minutes clock skew tolerance
@@ -418,12 +420,19 @@ happens based on the verification result:
 
 | Policy | Behavior |
 |---|---|
-| `doNotEnforce()` | Reader authentication is evaluated but never blocks document disclosure. Documents are always included in the response. |
-| `enforceIfPresent()` | **(Default)** Documents are excluded from the response when reader authentication is present but fails verification. Documents without reader authentication are included normally. |
-| `alwaysRequire()` | Documents are excluded unless reader authentication is present and verified successfully. |
+| `doNotEnforce()` | Reader trust is evaluated when a trust source is configured, but never blocks document disclosure. Documents are always included in the response. |
+| `enforceIfPresent()` | **(Default)** The request is rejected when reader authentication is present but not trusted. Requests without reader authentication are allowed, and their requester is not reported as trusted. |
+| `alwaysRequire()` | The request is rejected unless reader authentication is present, verifies and is trusted. |
 
-Per ISO 18013-5, when all documents are excluded due to reader authentication failure, the wallet
-returns a DeviceResponse with status 10 (General Error) instead of an empty success response.
+With every policy, a request whose reader signature does not verify is not processed.
+
+When the request is rejected, no document is shared. For ISO/IEC 18013-5 requests (proximity and
+DC API `org-iso-mdoc`), the wallet returns a DeviceResponse with status 10 (General Error). For
+OpenID4VP requests, generating the response fails with `ReaderAuthPolicyException`.
+
+An ISO/IEC 18013-5 request is authenticated either by `readerAuthAll` signatures over the whole
+request or by a `readerAuth` signature on each DocRequest. See
+[READER_AUTHENTICATION.md](READER_AUTHENTICATION.md) for how each case is evaluated.
 
 **With ETSI trust** (trust source inherited from `configureEtsiTrust`):
 
@@ -451,12 +460,19 @@ val config = EudiWalletConfig {
 
 > **Note:** `enforceIfPresent()` and `alwaysRequire()` require trust sources. If no trust
 > source is configured (and no central ETSI trust source is available), an
-> `IllegalArgumentException` is thrown at build time. Call `doNotEnforce()` to explicitly opt out.
+> `IllegalArgumentException` is thrown at build time. Call `doNotEnforce()` to explicitly opt out
+> of enforcement.
 
 > **Note:** If a verifier includes reader authentication in its request but its certificate is not in
-> the configured trust store, the document will be excluded from the response when using
-> `enforceIfPresent()` or `alwaysRequire()`. To allow presentations to verifiers whose
-> certificates are not in the trust store, use `doNotEnforce()`.
+> the configured trust store, the request is rejected when using `enforceIfPresent()` or
+> `alwaysRequire()`. For ISO/IEC 18013-5 presentations (proximity and DC API `org-iso-mdoc`),
+> `doNotEnforce()` allows disclosure regardless of trust status.
+
+> **Important:** Signed OpenID4VP requests (`x509_san_dns`, `x509_hash`), including over the
+> DC API, are rejected when the verifier's certificate chain is not trusted, with every policy.
+> Outside the DC API, OpenID4VP 1.0 clause 5.9.3 requires this validation. `doNotEnforce()`
+> controls only whether the trust result gates document disclosure, so trust material (ETSI or
+> static certificates) must still be configured to accept signed OpenID4VP requests.
 
 > **Note:** The reader authentication trust is not used for relying-party registration
 > certificates. Without `configureEtsiTrust`, call `configureWrpRegistrationTrust(...)` or
@@ -860,9 +876,9 @@ version in `gradle/libs.versions.toml`):
 
 ```groovy
 dependencies {
-    implementation "eu.europa.ec.eudi:eudi-lib-android-wallet-core:0.32.0"
+    implementation "eu.europa.ec.eudi:eudi-lib-android-wallet-core:0.33.0"
     // Required explicitly — Uri type is not transitive from wallet-core
-    implementation "eu.europa.ec.eudi:etsi-119602-consultation:0.5.0-alpha.1"
+    implementation "eu.europa.ec.eudi:etsi-119602-consultation:0.5.1-alpha.1"
 }
 ```
 
@@ -1052,9 +1068,11 @@ configureIssuerTrust {
 }
 ```
 
-A credential is then checked only for its integrity (issuer signature, binding to the device key
-and, for mdoc, the digests and `docType`); the issuer's certificate chain is not verified, only
-unsigned issuer metadata is used, and `issuerTrustResult` is `null`.
+A credential is then checked only for its integrity (issuer signature, binding to the device key,
+for mdoc the digests and `docType`, and for SD-JWT VC the `vct`); the issuer's certificate chain is
+not verified, only unsigned issuer metadata is used, and `issuerTrustResult` is `null`. The wallet
+instance attestation and key attestations can be sent to a credential issuer that has not been
+verified (see the table below).
 
 Configure issuer trust verification via the `configureIssuerTrust` DSL on `EudiWalletConfig`.
 When `configureEtsiTrust` is also used, `trustSource()` and `classifications()` are inherited
@@ -1102,17 +1120,34 @@ Without `configureEtsiTrust`, a wallet that requires signed issuer metadata (the
 `configureIssuerRegistrationPolicy(IssuerRegistrationPolicy.Disabled)`; otherwise building the wallet
 fails. See [REGISTRATION_CERTIFICATE.md](REGISTRATION_CERTIFICATE.md#trust-for-registration-certificates).
 
+> **Important:** The following settings are not recommended for production, because they let the
+> wallet send the wallet instance attestation and key attestations to a credential issuer without
+> first verifying the issuer or validating its registration certificate.
+>
+> | Setting | Not checked before the attestations are sent |
+> |---|---|
+> | `doNotVerify()`, `ignoreSignedMetadata()` | The issuer's access certificate, which signs the issuer metadata, and its registration certificate |
+> | `preferSignedMetadata()` | The issuer's registration certificate, and the access certificate when the issuer returns unsigned metadata |
+> | `configureIssuerRegistrationPolicy(IssuerRegistrationPolicy.Disabled)` | The issuer's registration certificate |
+
 ##### Trust Policies
 
 A `TrustPolicy` determines the action taken when an issuer is not trusted:
 
-| Action    | Behaviour                                                                   |
-|-----------|-----------------------------------------------------------------------------|
-| `ENFORCE` | Reject the credential -- delete it and emit `IssueEvent.DocumentFailed`.    |
-| `INFORM`  | Store the credential regardless and attach the result to `DocumentIssued`.  |
+| Action    | Behaviour                                                                                            |
+|-----------|------------------------------------------------------------------------------------------------------|
+| `ENFORCE` | Reject the credential -- delete it and emit `IssueEvent.DocumentFailed`.                             |
+| `INFORM`  | Store the credential even when its issuer is not trusted, and attach the result to `DocumentIssued`. |
 
 A credential whose issuer signature does not verify with its certificate is rejected under both
 policies.
+
+The trust policy applies to the issued credential; it does not affect the checks made before the
+wallet instance attestation and key attestations are sent.
+
+Under `INFORM`, a re-issued credential replaces the document whatever the trust result. To keep the
+document when the issuer is not trusted, use `ENFORCE` for that type (see
+[Credential Re-Issuance](#credential-re-issuance)).
 
 The default policy is `ENFORCE` for all credentials. Use the `policy` DSL to override per
 verification context or per attestation type. Resolution order (highest priority first):
@@ -1202,7 +1237,10 @@ automatically creates the trust adapter using
 The metadata policy applies to issuance from a credential offer, to wallet-initiated issuance and
 to re-issuance. Validation of the credential issuer's registration certificate requires
 `RequireSigned`, because the certificate is carried in the signed metadata; with `PreferSigned` or
-`IgnoreSigned` it is skipped.
+`IgnoreSigned` it is skipped. In both cases the wallet instance attestation and key attestations can
+be sent to an issuer whose registration certificate has not been validated; with `IgnoreSigned`, and
+with `PreferSigned` when the issuer returns unsigned metadata, the certificate that signs the metadata
+is not verified either.
 
 To override the default metadata policy:
 
@@ -1924,6 +1962,22 @@ through the full authorization flow again. After a credential is successfully is
 automatically stores the authorization context. This metadata
 enables subsequent re-issuance using the stored refresh token.
 
+The access and refresh tokens are stored encrypted; see
+[Encryption of Stored Tokens](#encryption-of-stored-tokens).
+
+The re-issued credential replaces the document: the document is deleted once the new one is stored.
+The document is kept when:
+
+- The credential configuration of the document no longer has the format of the document, with the
+  same docType or vct. This is checked before the tokens are refreshed: the re-issuance fails with a
+  `ReissuanceFormatMismatchException` via `IssueEvent.Failure`, and no token and no credential is
+  requested. A credential of the new format can be obtained with a new issuance. A deferred
+  re-issuance started before this check existed is checked when its credential is issued, and fails
+  via `DeferredIssueResult.DocumentFailed`.
+- The re-issued credential is rejected, for example under the `ENFORCE` trust policy when its issuer
+  is not trusted. Under `INFORM`, the credential replaces the document whatever the trust result
+  (see [Trust Policies](#trust-policies)).
+
 ##### Interactive Re-Issuance (User-Triggered)
 
 Use this when the user explicitly triggers a credential refresh. If the stored tokens have expired, the library falls back to a full OAuth authorization flow:
@@ -1959,7 +2013,7 @@ openId4VciManager.reissueDocument(documentId) { event ->
 ##### Background Re-Issuance
 
 For performing re-issuance in the background, pass `allowAuthorizationFallback = false` to `reissueDocument()` if you want
-to prevent the library from triggering the authorization flow if the refresh token is no longer valid (default implementation is opening a browser). In this scenario a `ReissuanceAuthorizationException` is delivered via
+to prevent the library from triggering the authorization flow if the refresh token is no longer valid or the stored tokens can never be decrypted (default implementation is opening a browser). In this scenario a `ReissuanceAuthorizationException` is delivered via
 `IssueEvent.Failure`:
 
 ```kotlin
@@ -1982,6 +2036,21 @@ openId4VciManager.reissueDocument(
     }
 }
 ```
+
+#### Encryption of Stored Tokens
+
+The access and refresh tokens kept for re-issuance, and the transaction id and tokens kept with a
+deferred document, are stored encrypted with AES-GCM, with a 256-bit key in the Android Keystore.
+The key needs no user authentication, so re-issuance also works in the background. This also
+applies to a `Storage` set with `withIssuanceMetadataStorage`. An app that needs user
+authentication for the stored data can set its own `Storage` with `withIssuanceMetadataStorage`,
+for example one encrypted with a key bound to user authentication.
+
+Tokens stored in plain text by earlier versions are encrypted when an issuance, a re-issuance or a
+deferred issuance starts; the context of a deferred document, when its deferred issuance starts.
+
+When the stored tokens can never be decrypted, a re-issuance needs a new authorization, as for an
+expired refresh token, and `issueDeferredDocument` returns `DeferredIssueResult.DocumentFailed`.
 
 #### DPoP Support
 
@@ -2120,6 +2189,12 @@ proof type that is both supported by the issuer and can be fulfilled by the wall
 |---------|-----------------|----------|
 | `IssuanceProofProfile.Etsi` **(default)** | Attestation, JWT with key attestation | ETSI TS 119 472-3 / EUDI Wallet. Requires `WalletAttestationsProvider`. |
 | `IssuanceProofProfile.Standard` | JWT without key attestation, JWT with key attestation, Attestation, No proof | Base OpenID4VCI without ETSI profiling. |
+
+With `IssuanceProofProfile.Etsi`, a proof that contains a key attestation is sent only with a
+`c_nonce` from the Nonce Endpoint of the Credential Issuer (ETSI TS 119 472-3); when the Credential
+Issuer has no Nonce Endpoint, the issuance fails. With `IssuanceProofProfile.Standard`, the key
+attestation contains a `c_nonce` when the Credential Issuer has a Nonce Endpoint, as in OpenID4VCI.
+`IssuanceProofProfile.Custom` takes `requireNonceForKeyAttestation`, `true` by default.
 
 ##### Configuration
 
@@ -2667,6 +2742,16 @@ member of that option, and collects them into a `CredentialSelection`. The
 `match.claims` map already reflects the wallet's spec-compliant resolution of the verifier's
 request (DCQL `claim_sets` first-match per §6.4.1, hard-fail on missing claims) — the UI can
 display it as-is or further narrow it down if the user opts out of specific claims.
+
+For an SD-JWT VC, the claims in the claim value of one Disclosure that are not selectively
+disclosable themselves, for example the sub-claims of an `address` claim with a flat structure
+(RFC 9901 §6.1), can only be disclosed in full. A request, or a `claim_sets` option, that selects
+only some of them is not matched, and if the user opts out of only some of them, generating the
+response fails. For example, if the Issuer discloses `address` as one Disclosure with the
+sub-claims `street_address`, `locality` and `country`, a request for `["address", "country"]` is
+not matched, while a request for `["address"]` is. If the user opts out of `country` only and the
+remaining claims still satisfy a `claim_sets` option, generating the response fails, because the
+`address` Disclosure cannot be sent without `country`.
 
 ##### Requested claim types
 

@@ -216,7 +216,7 @@ interface OpenId4VciManager {
      *
      * This method allows re-issuing a credential without requiring the user to go through
      * the full authorization flow again. It uses the stored refresh token to obtain a new
-     * access token if needed, and issues a new credential with the same keys.
+     * access token if needed, and issues a new credential bound to new keys.
      *
      * **Prerequisites:**
      * - The document must have been issued successfully with a refresh token
@@ -225,8 +225,18 @@ interface OpenId4VciManager {
      *
      * **Use Cases:**
      * - Credential renewal/refresh before expiration
-     * - Updating credential data while maintaining the same keys
+     * - Updating credential data
      * - Re-issuing after credential revocation
+     *
+     * The document and its keys are deleted once the new document is stored. It is kept when the
+     * credential configuration no longer has the format of the document, for example another
+     * docType or vct: a
+     * [eu.europa.ec.eudi.wallet.issue.openid4vci.reissue.ReissuanceFormatMismatchException] is
+     * then delivered via [IssueEvent.Failure], and no token and no credential is requested. It is
+     * also kept when the new credential is rejected, for example under
+     * [eu.europa.ec.eudi.wallet.trust.TrustPolicy.Action.ENFORCE] when its issuer is not trusted.
+     * Under [eu.europa.ec.eudi.wallet.trust.TrustPolicy.Action.INFORM], the new document replaces
+     * the document whatever the trust result.
      *
      * @param documentId the ID of the document to re-issue
      * @param allowAuthorizationFallback if `true` (default), falls back to a full OAuth authorization
@@ -588,22 +598,34 @@ interface OpenId4VciManager {
         val preferenceOrder: List<ProofTypeConfig>
 
         /**
+         * Whether a proof that contains a key attestation is sent only with a `c_nonce` from the
+         * Nonce Endpoint of the Credential Issuer. When `true` and the Credential Issuer has no
+         * Nonce Endpoint, the key attestation is not requested and the issuance fails.
+         */
+        val requireNonceForKeyAttestation: Boolean
+
+        /**
          * ETSI TS 119 472-3 / EUDI Wallet profile.
          *
          * Prefers attestation-backed proofs. Does not fall back to plain JWT proofs.
          * Requires a [WalletAttestationsProvider] to be configured.
+         * A key attestation is sent only with a `c_nonce` from the Nonce Endpoint of the Credential
+         * Issuer (ETSI TS 119 472-3, CRED-REQ-4.6.1.2-02 and CRED-REQ-4.6.1.3-02).
          */
         data object Etsi : IssuanceProofProfile {
             override val preferenceOrder = listOf(
                 ProofTypeConfig(ProofType.ATTESTATION),
                 ProofTypeConfig(ProofType.JWT_WITH_KEY_ATTESTATION),
             )
+            override val requireNonceForKeyAttestation = true
         }
 
         /**
          * Standard OpenID4VCI without ETSI profiling.
          *
          * Accepts plain JWT proofs. Key attestation is used when available but not required.
+         * A key attestation contains a `c_nonce` when the Credential Issuer has a Nonce Endpoint
+         * (OpenID4VCI 1.0, Appendix F.1 and F.3).
          */
         data object Standard : IssuanceProofProfile {
             override val preferenceOrder = listOf(
@@ -612,14 +634,20 @@ interface OpenId4VciManager {
                 ProofTypeConfig(ProofType.ATTESTATION),
                 ProofTypeConfig(ProofType.NO_PROOF),
             )
+            override val requireNonceForKeyAttestation = false
         }
 
         /**
          * Custom negotiation order defined by the integrator.
          *
          * @property preferenceOrder ordered list of proof type configurations, highest priority first
+         * @property requireNonceForKeyAttestation whether a key attestation is sent only with a
+         * `c_nonce` from the Nonce Endpoint of the Credential Issuer
          */
-        data class Custom(override val preferenceOrder: List<ProofTypeConfig>) : IssuanceProofProfile
+        data class Custom @JvmOverloads constructor(
+            override val preferenceOrder: List<ProofTypeConfig>,
+            override val requireNonceForKeyAttestation: Boolean = true,
+        ) : IssuanceProofProfile
     }
 
     /**
@@ -918,7 +946,7 @@ interface OpenId4VciManager {
              * the user to go through the full authorization flow again.
              *
              * The metadata includes:
-             * - Access token and refresh token
+             * - Access token and refresh token, stored encrypted with a key in the Android Keystore
              * - Token endpoint and credential endpoint URLs
              * - Key aliases used for proof-of-possession
              * - DPoP key alias (if DPoP was used)
