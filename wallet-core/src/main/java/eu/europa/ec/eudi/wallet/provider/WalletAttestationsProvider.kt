@@ -37,6 +37,20 @@ interface WalletInstanceAttestationProvider {
      * @return A [Result] containing the WIA as a signed JWT string (e.g., Client Attestation JWT).
      */
     suspend fun getWalletAttestation(keyInfo: KeyInfo): Result<String>
+
+    /**
+     * Retrieves the Wallet Instance Attestation (WIA) for the OAuth 2.0 client id the wallet
+     * uses at an Authorization Server, for a Wallet Provider that signs that id as the `sub`.
+     *
+     * By default it ignores [clientId] and calls [getWalletAttestation] with [keyInfo] alone.
+     *
+     * @param keyInfo Information about the cryptographic key that will be
+     * bound to this attestation.
+     * @param clientId The client id configured for the Authorization Server.
+     * @return A [Result] containing the WIA as a signed JWT string (e.g., Client Attestation JWT).
+     */
+    suspend fun getWalletAttestation(keyInfo: KeyInfo, clientId: String): Result<String> =
+        getWalletAttestation(keyInfo)
 }
 
 /**

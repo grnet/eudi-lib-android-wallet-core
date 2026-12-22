@@ -78,6 +78,13 @@ with the release that brought it:
   not when created: the registration creates one for every document list, and
   since `0.32.0` a failure outside a single document fails the whole
   registration.
+- **The client id reaches the wallet attestation provider**
+  (`0.33.0-grnet.2`, `wallet-core/.../provider`). A new
+  `WalletInstanceAttestationProvider.getWalletAttestation(keyInfo, clientId)`
+  gets the client id configured for the authorization server, so the app can
+  ask its wallet provider for an attestation whose `sub` is that id. It
+  defaults to `getWalletAttestation(keyInfo)`, so existing providers work
+  unchanged.
 
 Known limitations of these changes:
 
