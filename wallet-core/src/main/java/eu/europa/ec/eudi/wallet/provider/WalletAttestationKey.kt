@@ -57,7 +57,7 @@ open class WalletAttestationKey(
                     preferredClientStatusPeriod: PositiveDuration?,
                 ): ProvisionClientAttestation.Provisioned {
                     val jwtString = walletAttestationsProvider
-                        .getWalletAttestation(walletAttestationKey.keyInfo)
+                        .getWalletAttestation(walletAttestationKey.keyInfo, clientId)
                         .getOrThrow()
                     val clientAttestation = ClientAttestationJWT(jwtString)
                     val popSigner = object : Signer<JWK> {
